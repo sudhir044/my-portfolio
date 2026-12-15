@@ -1,15 +1,40 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navbar } from './components/layout/Navbar';
+import { SideRail, type SlideMeta } from './components/layout/SideRail';
 import { HeroSection } from './sections/HeroSection';
-import { Footer } from './components/layout/Footer';
+import { ProjectsSection } from './sections/ProjectsSection';
+import { ExperienceSection } from './sections/ExperienceSection';
+import { ContactSection } from './sections/ContactSection';
+import { fetchProjects } from './services/api';
+import { MOCK_EXPERIENCE, MOCK_PROJECTS } from './data/mockData';
+import type { Project } from './types/portfolio';
 
 export function App() {
-  const [activeSection, setActiveSection] = useState<string>('hero');
+  const [projects, setProjects] = useState<Project[]>(MOCK_PROJECTS);
+  const [activeSlideId, setActiveSlideId] = useState<string>('hero');
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const scrollToSection = (id: string) => {
-    const target = document.getElementById(id);
-    target?.scrollIntoView({ behavior: 'smooth' });
+  useEffect(() => {
+    fetchProjects().then(setProjects).catch(console.error);
+  }, []);
+
+  const slides: SlideMeta[] = useMemo(
+    () => [
+      { id: 'hero', label: 'Intro', navGroup: 'hero' },
+      { id: 'projects', label: 'Projects Overview', navGroup: 'projects' },
+      ...projects.map((p) => ({
+        id: `project-${p.id}`,
+        label: p.title,
+        navGroup: 'projects',
+      })),
+      { id: 'experience', label: 'Experience', navGroup: 'experience' },
+      { id: 'contact', label: 'Contact', navGroup: 'contact' },
+    ],
+    [projects]
+  );
+
+  const scrollToSlide = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
   };
 
   useEffect(() => {
@@ -18,41 +43,52 @@ export function App() {
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            setActiveSection(entry.target.id);
+            setActiveSlideId(entry.target.id);
           }
         });
       },
-      { root: containerRef.current, threshold: 0.6 }
+      { root: containerRef.current, threshold: 0.55 }
     );
 
     sections.forEach((sec) => observer.observe(sec));
     return () => observer.disconnect();
-  }, []);
+  }, [slides]);
+
+  // Keyboard ArrowUp / ArrowDown slide navigation
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
+      const idx = slides.findIndex((s) => s.id === activeSlideId);
+      if (e.key === 'ArrowDown' && idx < slides.length - 1) {
+        e.preventDefault();
+        scrollToSlide(slides[idx + 1].id);
+      } else if (e.key === 'ArrowUp' && idx > 0) {
+        e.preventDefault();
+        scrollToSlide(slides[idx - 1].id);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeSlideId, slides]);
+
+  const activeNavGroup =
+    slides.find((s) => s.id === activeSlideId)?.navGroup || 'hero';
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
-      <Navbar activeSection={activeSection} onNavigate={scrollToSection} />
+      <Navbar activeSection={activeNavGroup} onNavigate={scrollToSlide} />
+      <SideRail
+        slides={slides}
+        activeSlideId={activeSlideId}
+        onSelect={scrollToSlide}
+      />
 
       <main ref={containerRef} className="snap-container">
-        <HeroSection onExplore={() => scrollToSection('projects')} />
-
-        {/* Placeholder for ProjectsSection */}
-        <section id="projects" className="snap-slide bg-zinc-950 flex items-center justify-center">
-          <h2 className="text-4xl font-bold tracking-tight">PROJECTS SECTION</h2>
-        </section>
-
-        {/* Placeholder for ExperienceSection */}
-        <section id="experience" className="snap-slide bg-white text-zinc-950 flex items-center justify-center">
-          <h2 className="text-4xl font-bold tracking-tight">EXPERIENCE SECTION</h2>
-        </section>
-
-        {/* ContactSection with pinned Footer */}
-        <section id="contact" className="snap-slide bg-zinc-950 flex flex-col justify-between pt-24">
-          <div className="flex-1 flex items-center justify-center">
-            <h2 className="text-4xl font-bold tracking-tight">CONTACT SECTION</h2>
-          </div>
-          <Footer />
-        </section>
+        <HeroSection onExplore={() => scrollToSlide('projects')} />
+        <ProjectsSection projects={projects} />
+        <ExperienceSection items={MOCK_EXPERIENCE} />
+        <ContactSection />
       </main>
     </div>
   );
